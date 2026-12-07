@@ -229,7 +229,7 @@ section:not(#reports),main>div:not(#reports){display:none!important}
  .monthly-report .report-block{width:auto!important;min-width:0!important}
 }
 </style>
-</head>
+<style>#report.wide-report .monthly-report .report-columns{display:grid!important;grid-template-columns:minmax(0,41fr) minmax(0,59fr)!important;direction:ltr!important}#report.wide-report .report-block{min-width:0!important;width:auto!important}#reportViewport{direction:rtl}</style></head>
 <body>
 <header>
 <h1>حسابات برج مكة</h1>
@@ -329,7 +329,7 @@ section:not(#reports),main>div:not(#reports){display:none!important}
 <section id="reports">
 <div class="card">
 <div class="row no-print"><div><label>الشهر</label><select id="reportMonth"></select></div><div style="display:flex;align-items:end"><button class="primary" id="printReport">طباعة / PDF</button></div></div>
-<div id="report" style="margin-top:12px"></div>
+<div class="row no-print" style="flex-wrap:wrap;margin-top:8px"><button id="reportMinus" class="neutral">− تصغير</button><button id="reportPlus" class="neutral">＋ تكبير</button><button id="reportReset" class="neutral">100%</button><button id="reportOrientation" class="neutral">عرض أفقي</button><button id="reportShare" class="primary">مشاركة التقرير</button></div><div id="reportViewport" style="overflow:auto;margin-top:12px"><div id="report" style="margin-top:0"></div></div>
 </div>
 </section>
 
@@ -641,9 +641,10 @@ function renderResidents(){
    const subscription=residentFee(r,m),extra=residentExtraDue(r,m),paid=paidFor(r,m),remain=residentBalanceThrough(r,m);
    const safeName=(r.name===undefined||r.name===null||String(r.name).trim()===''||String(r.name).trim().toLowerCase()==='undefined')?'—':String(r.name).trim();
    const paidStatus=residentPaidStatus(r,m);
-   return '<tr><td class="resident-unit">'+escapeHtml(r.unit)+'</td><td><div class="resident-name">'+escapeHtml(safeName)+'</div><div class="collection-status '+(paidStatus?'paid':'unpaid')+'">'+(paidStatus?'مسدد بالكامل':'متبقي '+money(Math.max(0,remain)))+'</div><div class="resident-actions"><button class="pay-res primary" data-id="'+r.id+'">تسجيل</button><button class="neutral extra-due-res" data-id="'+r.id+'">＋ مستحق</button><button class="neutral edit-res" data-id="'+r.id+'">تعديل</button></div></td><td>'+money(subscription)+'</td><td>'+money(extra)+'</td><td>'+money(paid)+'</td><td>'+money(remain)+'</td><td></td></tr>';
+   return '<tr><td class="resident-unit">'+escapeHtml(r.unit)+'</td><td><button class="resident-name resident-statement neutral" data-id="'+escapeAttr(r.id)+'">'+escapeHtml(safeName)+'</button><div class="collection-status '+(paidStatus?'paid':'unpaid')+'">'+(paidStatus?'مسدد بالكامل':'متبقي '+money(Math.max(0,remain)))+'</div><div class="resident-actions"><button class="pay-res primary" data-id="'+r.id+'">تسجيل</button><button class="neutral extra-due-res" data-id="'+r.id+'">＋ مستحق</button><button class="neutral edit-res" data-id="'+r.id+'">تعديل الاسم</button></div></td><td>'+money(subscription)+'</td><td>'+money(extra)+'</td><td>'+money(paid)+'</td><td>'+money(remain)+'</td><td></td></tr>';
  }).join('')||'<tr><td colspan="7">لا توجد وحدات نشطة.</td></tr>';
  renderResidentBalances(m);
+ document.querySelectorAll('.resident-statement').forEach(b=>b.onclick=()=>{show('accounting',document.querySelector('[data-section="accounting"]'));$('accResident').value=b.dataset.id;showAccResident();$('accResident').scrollIntoView({block:'center'});});
  document.querySelectorAll('.pay-res').forEach(b=>b.onclick=()=>payResident(b.dataset.id));
  document.querySelectorAll('.extra-due-res').forEach(b=>b.onclick=()=>openResidentExtraDue(b.dataset.id));
  document.querySelectorAll('.edit-res').forEach(b=>b.onclick=()=>openResident(b.dataset.id));
@@ -714,6 +715,19 @@ function renderGate(){
  '<tr><td>'+x.date+'</td><td>'+({advance:'سلفة',repay:'سداد سلفة',salary:'صرف مرتب'}[x.kind]||'عملية')+'</td><td>'+money(x.amount)+'</td><td><button class="expense del-gate" data-id="'+x.id+'">حذف</button></td></tr>'
  ).join('')||'<tr><td colspan="4">لا توجد عمليات.</td></tr>';
  document.querySelectorAll('.del-gate').forEach(b=>b.onclick=()=>deleteGate(b.dataset.id));
+}
+let reportZoom=1,reportWide=false;
+function applyReportView(){
+ const el=$('report');el.style.width=reportWide?'1050px':'100%';el.style.zoom=String(reportZoom);el.classList.toggle('wide-report',reportWide);
+ $('reportReset').textContent=Math.round(reportZoom*100)+'%';$('reportOrientation').textContent=reportWide?'عرض رأسي':'عرض أفقي';
+}
+async function shareMonthlyReport(){
+ const report=$('report').querySelector('.monthly-report');if(!report)return;
+ const css=`<style>body{font-family:Arial,sans-serif;direction:rtl;color:#173b5d;margin:16px}.report-top{display:flex;justify-content:space-between;gap:12px}.report-columns{display:grid;grid-template-columns:41% 59%;direction:ltr;gap:4px}.report-block{direction:rtl;min-width:0}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid #40576a;padding:4px;font-weight:bold;overflow-wrap:anywhere;font-size:12px}th{background:#e4eef4}.negative,.unpaid-text,.deficit-word{color:#c22}.positive,.paid-text{color:#087f3f}.sum-row{display:flex;gap:10px;justify-content:space-between}</style>`;
+ const html='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">'+css+report.outerHTML+'</html>';
+ const file=new File([html],'report-'+$('reportMonth').value+'.html',{type:'text/html'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'تقرير حسابات برج مكة'});return;}}catch(e){if(e.name==='AbortError')return;}
+ printReportPage();
 }
 function printReportPage(){
  const report=$('report');if(!report||!report.innerHTML.trim())return;
@@ -876,7 +890,7 @@ function showAccResident(){
  events.sort((a,b)=>a.date.localeCompare(b.date)||(a.credit-b.credit));
  let bal=opening,due=0,paid=0;
  const rows=events.map(e=>{due+=e.debit;paid+=e.credit;bal+=e.debit-e.credit;const no=e.txId?'<button class="linkbtn acc-op" data-id="'+escapeAttr(e.txId)+'">'+escapeHtml(e.no)+'</button>':escapeHtml(e.no);return '<tr><td>'+escapeHtml(e.date)+'</td><td>'+no+'</td><td>'+escapeHtml(e.label)+'</td><td>'+money(e.debit)+'</td><td>'+money(e.credit)+'</td><td>'+money(bal)+'</td></tr>'}).join('');
- $('accResidentStatement').innerHTML='<div class="notice"><b>'+escapeHtml(r.name||'بدون اسم')+'</b> — وحدة '+escapeHtml(r.unit)+'<br>الفترة: <b>'+start+'</b> إلى <b>'+end+'</b><br>الرصيد قبل الفترة: '+money(opening)+' — المستحق خلال الفترة: '+money(due)+' — المحصل: '+money(paid)+' — الرصيد: '+money(bal)+'<br><small>اضغط على رقم العملية لعرضها وتعديلها أو حذفها.</small></div><div style="overflow:auto"><table><thead><tr><th>التاريخ</th><th>رقم العملية</th><th>البيان</th><th>مستحق</th><th>مسدد</th><th>الرصيد</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">لا توجد حركات في الفترة.</td></tr>')+'</tbody></table></div>';
+ $('accResidentStatement').innerHTML='<div class="notice"><b>'+escapeHtml(r.name||'بدون اسم')+'</b> — وحدة '+escapeHtml(r.unit)+'<br>الفترة: <b>'+start+'</b> إلى <b>'+end+'</b><br>الرصيد قبل الفترة: '+money(opening)+' — المستحق خلال الفترة: '+money(due)+' — المحصل: '+money(paid)+' — الرصيد: '+money(bal)+'<br><small>اضغط على رقم العملية لعرضها وتعديلها أو حذفها.</small></div><div style="overflow:auto"><table><thead><tr><th>التاريخ</th><th>رقم العملية</th><th>البيان</th><th>مدين (مستحق)</th><th>دائن (مسدد)</th><th>الرصيد</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">لا توجد حركات في الفترة.</td></tr>')+'</tbody></table></div>';
  document.querySelectorAll('.acc-op').forEach(b=>b.onclick=()=>openAccStatementOperation(b.dataset.id));
 }
 
@@ -990,11 +1004,13 @@ function saveResident(id,effectiveMonth){
  if(id){
    const r=db.residents.find(x=>x.id===id);
    r.unit=unit;r.name=residentName;
+   if(fee!==residentFee(r,effectiveMonth)){
    r.fee=fee;
    r.feeHistory=Array.isArray(r.feeHistory)?r.feeHistory:[];
    const old=r.feeHistory.findIndex(h=>h.month===effectiveMonth);
    if(old>=0)r.feeHistory[old]={month:effectiveMonth,fee};else r.feeHistory.push({month:effectiveMonth,fee});
    r.feeHistory.sort((a,b)=>a.month.localeCompare(b.month));
+   }
  }else{
    db.residents.push({id:uid(),unit,name:residentName,fee,active:true,feeHistory:[{month:effectiveMonth,fee}],openingBalances:{},extraDues:[]});
  }
@@ -1174,6 +1190,12 @@ $('gateAdvance').onclick=()=>openGate('advance');
 $('gateRepay').onclick=()=>openGate('repay');
 $('reportMonth').onchange=renderReport;
 $('printReport').onclick=printReportPage;
+$('reportMinus').onclick=()=>{reportZoom=Math.max(.5,reportZoom-.1);applyReportView()};
+$('reportPlus').onclick=()=>{reportZoom=Math.min(2.5,reportZoom+.1);applyReportView()};
+$('reportReset').onclick=()=>{reportZoom=1;applyReportView()};
+$('reportOrientation').onclick=()=>{reportWide=!reportWide;applyReportView()};
+$('reportShare').onclick=shareMonthlyReport;
+
 $('exportBtn').onclick=exportData;
 $('importBtn').onclick=()=>$('importFile').click();
 $('importFile').onchange=e=>{if(e.target.files[0])importData(e.target.files[0]);e.target.value=''};
@@ -1188,7 +1210,7 @@ if($('accResidentTo'))$('accResidentTo').value=today();
 fillSelect('accMonth',currentMonth());
 renderAll();
 
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js?v=39').catch(()=>{})}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js?v=40').catch(()=>{})}
 })();
 </script>
 </body>
