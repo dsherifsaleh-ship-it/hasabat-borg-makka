@@ -232,7 +232,7 @@ section:not(#reports),main>div:not(#reports){display:none!important}
 <style>#report.wide-report .monthly-report .report-columns{display:grid!important;grid-template-columns:minmax(0,41fr) minmax(0,59fr)!important;direction:ltr!important}#report.wide-report .report-block{min-width:0!important;width:auto!important}#reportViewport{direction:rtl}</style></head>
 <body>
 <header>
-<h1>حسابات برج مكة</h1>
+<h1>حسابات برج مكة</h1><small style="color:white">الإصدار 42</small>
 <div class="sub">إدارة حسابات اتحاد الشاغلين — البيانات محفوظة على هذا الجهاز</div>
 </header>
 <main>
@@ -647,7 +647,7 @@ function renderResidents(){
  document.querySelectorAll('.resident-statement').forEach(b=>b.onclick=()=>{show('accounting',document.querySelector('[data-section="accounting"]'));$('accResident').value=b.dataset.id;showAccResident();$('accResident').scrollIntoView({block:'center'});});
  document.querySelectorAll('.pay-res').forEach(b=>b.onclick=()=>payResident(b.dataset.id));
  document.querySelectorAll('.extra-due-res').forEach(b=>b.onclick=()=>openResidentExtraDue(b.dataset.id));
- document.querySelectorAll('.edit-res').forEach(b=>b.onclick=()=>openResident(b.dataset.id));
+ document.querySelectorAll('.edit-res').forEach(b=>b.onclick=()=>renameResident(b.dataset.id));
 }
 function openDistributeDue(editId){
  const old=editId?db.assessments.find(a=>a.id===editId):null;
@@ -718,7 +718,7 @@ function renderGate(){
 }
 let reportZoom=1,reportWide=false;
 function applyReportView(){
- const el=$('report');el.style.width=reportWide?'1050px':'100%';el.style.zoom=String(reportZoom);el.classList.toggle('wide-report',reportWide);
+ const el=$('report');el.style.setProperty('width',reportWide?'1050px':'100%','important');el.style.setProperty('max-width','none','important');el.style.zoom=String(reportZoom);el.classList.toggle('wide-report',reportWide);
  $('reportReset').textContent=Math.round(reportZoom*100)+'%';$('reportOrientation').textContent=reportWide?'عرض رأسي':'عرض أفقي';
 }
 async function shareMonthlyReport(){
@@ -731,6 +731,7 @@ async function shareMonthlyReport(){
 }
 function printReportPage(){
  const report=$('report');if(!report||!report.innerHTML.trim())return;
+ const returnURL=location.href;
  const w=window.open('about:blank','_blank');if(!w){alert('يرجى السماح بفتح نافذة الطباعة.');return;}
  // صفحة طباعة مستقلة: لا تنقل أنماط شاشة الهاتف أو التحجيم القديم.
  const css=`<style>
@@ -769,20 +770,29 @@ function printReportPage(){
  .status-dot.unpaid{background:#c22}.paid-text{color:#087f3f}.unpaid-text{color:#c22}
  .total-row td{font-weight:900!important;background:#eaf3ee}
  thead{display:table-header-group}tr{break-inside:avoid}
+ @media screen{html,body{width:auto;height:auto;overflow:auto;background:#e8edf2}.print-toolbar{position:sticky;top:0;z-index:10;background:#fff;padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;border-bottom:1px solid #aaa}.print-toolbar button{font: bold 15px Arial;padding:10px;border:1px solid #789;border-radius:7px;background:#edf3f7;color:#173b5d}.monthly-report{margin:10px auto;background:white;box-shadow:0 1px 5px #aaa}}
+ @media print{.print-toolbar{display:none!important}html,body{margin:0!important;padding:0!important}.monthly-report{margin:0!important;box-shadow:none!important}}
  </style>`;
- w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'+css+'</head><body><div class="monthly-report"><div class="print-content">'+report.querySelector('.monthly-report').innerHTML+'</div></div></body></html>');w.document.close();
- const print=()=>{
-  const content=w.document.querySelector('.print-content');
-  const page=w.document.querySelector('.monthly-report');
-  // نحسب الارتفاع الفعلي دون تحويلات متراكمة؛ ونصغّر فقط عند الضرورة.
+ w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'+css+'</head><body><div class="print-toolbar"><button id="backApp">↩ الرجوع للتطبيق</button><button id="printSmaller">− تصغير</button><button id="printSize">تلقائي</button><button id="printLarger">＋ تكبير</button><button id="doPrint">طباعة / مشاركة PDF</button></div><div class="monthly-report"><div class="print-content">'+report.querySelector('.monthly-report').innerHTML+'</div></div></body></html>');w.document.close();
+ let ratio=1;
+ const content=w.document.querySelector('.print-content'),page=w.document.querySelector('.monthly-report');
+ const fit=()=>{
   const maxH=page.clientHeight-48,maxW=page.clientWidth-40;
-  const h=content.scrollHeight,ww=content.scrollWidth;
-  const scale=Math.min(1,maxH/Math.max(1,h),maxW/Math.max(1,ww));
-  content.style.transform='scale('+Math.max(.1,scale*.99)+')';
-  w.focus();w.print();
+  const scale=Math.min(1,maxH/Math.max(1,content.scrollHeight),maxW/Math.max(1,content.scrollWidth))*.99;
+  content.style.transform='scale('+scale*ratio+')';
+  w.document.getElementById('printSize').textContent=Math.round(ratio*100)+'% من الحجم الملائم';
+  w.document.getElementById('printLarger').disabled=ratio>=.999;
  };
- setTimeout(print,450);
+ const bind=(id,fn)=>w.document.getElementById(id).onclick=fn;
+ bind('backApp',()=>{try{if(w.opener&&!w.opener.closed)w.opener.focus();w.close()}catch(e){} if(!w.closed)w.location.replace(returnURL)});
+ bind('printSmaller',()=>{ratio=Math.max(.5,ratio-.1);fit()});
+ bind('printLarger',()=>{ratio=Math.min(1,ratio+.1);fit()});
+ bind('printSize',()=>{ratio=1;fit()});
+ bind('doPrint',()=>{fit();w.focus();w.print()});
+ fit();
+ if(w.document.fonts)w.document.fonts.ready.then(fit);
 }
+
 function renderReport(){
  const m=$('reportMonth').value||currentMonth(),t=totals(m);
  const allIncome=db.tx.filter(x=>!x.voided&&x.month===m&&x.type==='income');
@@ -980,6 +990,11 @@ function openOpening(){
  $('openingMonth').onchange=()=>{const mm=$('openingMonth').value;$('openingAmt').value=Object.prototype.hasOwnProperty.call(db.opening,mm)?db.opening[mm]:''};$('saveOpening').onclick=()=>{const mm=$('openingMonth').value,v=$('openingAmt').value.trim();if(v==='')delete db.opening[mm];else db.opening[mm]=Number(v||0);save();closeModal();renderAll()};
  $('clearOpening').onclick=()=>{delete db.opening[m];save();closeModal();renderAll()};
  openModal();
+}
+function renameResident(id){
+ const r=db.residents.find(x=>x.id===id);if(!r)return;
+ $('sheet').innerHTML='<h2>تعديل اسم الساكن</h2><label>الاسم</label><input id="renameValue" value="'+escapeAttr(r.name)+'"><div class="row"><button class="primary" id="renameSave">حفظ الاسم</button><button class="neutral" id="renameCancel">إلغاء</button></div>';
+ $('renameSave').onclick=()=>{const name=$('renameValue').value.trim();if(!name)return alert('أدخل الاسم');r.name=name;save();closeModal();renderAll();};$('renameCancel').onclick=closeModal;openModal();
 }
 function openResident(id){
  const old=id?db.residents.find(x=>x.id===id):null;
@@ -1210,7 +1225,7 @@ if($('accResidentTo'))$('accResidentTo').value=today();
 fillSelect('accMonth',currentMonth());
 renderAll();
 
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js?v=40').catch(()=>{})}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js?v=42',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 })();
 </script>
 </body>
